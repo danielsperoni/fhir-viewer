@@ -22,11 +22,31 @@ export function searchResources(
   return fhirFetch<Bundle>(`${resourceType}?${query}`);
 }
 
+export function searchCompartment(
+  patientId: string,
+  resourceType: string,
+  params: Record<string, string> = {}
+): Promise<Bundle> {
+  const query = new URLSearchParams({ _count: '100', ...params }).toString();
+  return fhirFetch<Bundle>(`Patient/${patientId}/${resourceType}?${query}`);
+}
+
 export function getResource<T extends Resource>(
   resourceType: string,
   id: string
 ): Promise<T> {
   return fhirFetch<T>(`${resourceType}/${id}`);
+}
+
+// Follow a FHIR pagination link (next/previous) from a bundle's link array.
+// The URL comes from HAPI as an absolute URL; we rewrite it through the proxy.
+export function fetchBundleUrl(url: string): Promise<Bundle> {
+  const path = url.replace('https://hapi.fhir.org/baseR4/', '');
+  return fhirFetch<Bundle>(path);
+}
+
+export function bundleLink(bundle: Bundle, relation: 'next' | 'previous'): string | undefined {
+  return bundle.link?.find((l) => l.relation === relation)?.url;
 }
 
 export function bundleEntries<T extends Resource>(bundle: Bundle): T[] {

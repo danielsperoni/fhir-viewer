@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Container,
@@ -11,9 +11,13 @@ import {
   Alert,
   Loader,
   Center,
+  Group,
+  Pagination,
 } from '@mantine/core';
 import type { Patient } from '@medplum/fhirtypes';
 import { searchResources, bundleEntries } from '../fhir/client';
+
+const PAGE_SIZE = 20;
 
 function patientDisplay(p: Patient): string {
   const name = p.name?.[0];
@@ -23,25 +27,40 @@ function patientDisplay(p: Patient): string {
 }
 
 export default function PatientSearch() {
-  const [query, setQuery] = useState('');
+  const [input, setInput] = useState('');
+  const [committedQuery, setCommittedQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [results, setResults] = useState<Patient[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  async function handleSearch() {
-    if (!query.trim()) return;
+  useEffect(() => {
     setLoading(true);
     setError(null);
-    try {
-      const bundle = await searchResources('Patient', { name: query, _count: '20' });
-      setResults(bundleEntries<Patient>(bundle));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
+    const params: Record<string, string> = {
+      _count: String(PAGE_SIZE),
+      _offset: String((page - 1) * PAGE_SIZE),
+      _sort: 'name',
+    };
+    if (committedQuery) params.name = committedQuery;
+
+    searchResources('Patient', params)
+      .then((b) => {
+        setResults(bundleEntries<Patient>(b));
+        setTotal(b.total ?? 0);
+      })
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setLoading(false));
+  }, [page, committedQuery]);
+
+  function handleSearch() {
+    setPage(1);
+    setCommittedQuery(input.trim());
   }
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
     <Container size="md" py="xl">
@@ -50,11 +69,11 @@ export default function PatientSearch() {
         <TextInput
           label="Search patients"
           placeholder="Name or ID"
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void handleSearch()}
+          value={input}
+          onChange={(e) => setInput(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
         />
-        <Button onClick={() => void handleSearch()} loading={loading} w="fit-content">
+        <Button onClick={handleSearch} loading={loading} w="fit-content">
           Search
         </Button>
 
@@ -62,35 +81,45 @@ export default function PatientSearch() {
         {loading && <Center><Loader /></Center>}
 
         {!loading && results.length > 0 && (
-          <Table highlightOnHover withTableBorder>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>DOB</Table.Th>
-                <Table.Th>Gender</Table.Th>
-                <Table.Th>ID</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {results.map((p) => (
-                <Table.Tr
-                  key={p.id}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => navigate(`/patient/${p.id}`)}
-                >
-                  <Table.Td>{patientDisplay(p)}</Table.Td>
-                  <Table.Td>{p.birthDate ?? '—'}</Table.Td>
-                  <Table.Td>{p.gender ?? '—'}</Table.Td>
-                  <Table.Td>
-                    <Text size="xs" c="dimmed">{p.id}</Text>
-                  </Table.Td>
+          <>
+            <Group justify="space-between" align="baseline">
+              <Text size="sm" c="dimmed">{total} patients</Text>
+            </Group>
+            <Table highlightOnHover withTableBorder>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>DOB</Table.Th>
+                  <Table.Th>Gender</Table.Th>
+                  <Table.Th>ID</Table.Th>
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+              </Table.Thead>
+              <Table.Tbody>
+                {results.map((p) => (
+                  <Table.Tr
+                    key={p.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/patient/${p.id}`)}
+                  >
+                    <Table.Td>{patientDisplay(p)}</Table.Td>
+                    <Table.Td>{p.birthDate ?? '—'}</Table.Td>
+                    <Table.Td>{p.gender ?? '—'}</Table.Td>
+                    <Table.Td>
+                      <Text size="xs" c="dimmed">{p.id}</Text>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+            {totalPages > 1 && (
+              <Center>
+                <Pagination value={page} onChange={setPage} total={totalPages} />
+              </Center>
+            )}
+          </>
         )}
 
-        {!loading && results.length === 0 && query && !error && (
+        {!loading && results.length === 0 && !error && (
           <Text c="dimmed">No patients found.</Text>
         )}
       </Stack>

@@ -49,20 +49,19 @@ export default function PatientRecord() {
     setLoading(true);
     setError(null);
 
-    const compartment = { patient: id, _count: '100' };
+    const ref = { subject: `Patient/${id}`, _count: '100' };
+    const immRef = { patient: `Patient/${id}`, _count: '100' };
 
-    Promise.all([
-      getResource<Patient>('Patient', id),
-      searchResources('Condition', compartment).then((b) => bundleEntries<Condition>(b)),
-      searchResources('Immunization', compartment).then((b) => bundleEntries<Immunization>(b)),
-      searchResources('AllergyIntolerance', compartment).then((b) => bundleEntries<AllergyIntolerance>(b)),
-      searchResources('MedicationRequest', compartment).then((b) => bundleEntries<MedicationRequest>(b)),
-      searchResources('Observation', compartment).then((b) => bundleEntries<Observation>(b)),
-      searchResources('Procedure', compartment).then((b) => bundleEntries<Procedure>(b)),
-    ])
-      .then(([patient, conditions, immunizations, allergies, medications, observations, procedures]) => {
-        setData({ patient, conditions, immunizations, allergies, medications, observations, procedures });
-      })
+    (async () => {
+      const patient       = await getResource<Patient>('Patient', id);
+      const conditions    = bundleEntries<Condition>(await searchResources('Condition', ref));
+      const immunizations = bundleEntries<Immunization>(await searchResources('Immunization', immRef));
+      const allergies     = bundleEntries<AllergyIntolerance>(await searchResources('AllergyIntolerance', ref));
+      const medications   = bundleEntries<MedicationRequest>(await searchResources('MedicationRequest', ref));
+      const observations  = bundleEntries<Observation>(await searchResources('Observation', ref));
+      const procedures    = bundleEntries<Procedure>(await searchResources('Procedure', ref));
+      setData({ patient, conditions, immunizations, allergies, medications, observations, procedures });
+    })()
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false));
   }, [id]);
